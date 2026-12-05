@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS tracks (
   album_id    INTEGER REFERENCES albums(id),
   artist_id   INTEGER NOT NULL REFERENCES artists(id),
   duration    INTEGER,
-  mbid        TEXT
+  mbid        TEXT,
+  cover_url   TEXT
 );
 
 -- The love/hate verdict: score 1 = loved, -1 = hated, 0 = withdrawn. It is the
@@ -74,7 +75,7 @@ CREATE INDEX IF NOT EXISTS idx_history_track_id ON history(track_id);
 # This is the single place a schema evolution is expressed - there is no
 # separate versioned migration list.
 _EXTRA_COLUMNS: dict[str, dict[str, str]] = {
-    'tracks': {'mbid': 'TEXT'},
+    'tracks': {'mbid': 'TEXT', 'cover_url': 'TEXT'},
     'artists': {'mbid': 'TEXT', 'biography': 'TEXT'},
 }
 
@@ -263,8 +264,9 @@ def resolve_track(
         if existing:
             conn.execute(
                 'UPDATE tracks SET duration = COALESCE(?, duration), '
-                'mbid = COALESCE(?, mbid) WHERE id = ?',
-                (duration, mbid, existing[0]),
+                'mbid = COALESCE(?, mbid), cover_url = COALESCE(?, cover_url) '
+                'WHERE id = ?',
+                (duration, mbid, cover_url, existing[0]),
             )
             _fold_placeholder(conn, title, artist_id, existing[0])
             return existing[0]
@@ -277,20 +279,22 @@ def resolve_track(
         if row:
             conn.execute(
                 'UPDATE tracks SET album_id = ?, duration = COALESCE(?, duration), '
-                'mbid = COALESCE(?, mbid) WHERE id = ?',
-                (album_id, duration, mbid, row[0]),
+                'mbid = COALESCE(?, mbid), cover_url = COALESCE(?, cover_url) '
+                'WHERE id = ?',
+                (album_id, duration, mbid, cover_url, row[0]),
             )
             return row[0]
 
         conn.execute(
             """
-            INSERT INTO tracks(title, album_id, artist_id, duration, mbid)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO tracks(title, album_id, artist_id, duration, mbid, cover_url)
+            VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT(title, album_id, artist_id) DO UPDATE SET
-                duration = COALESCE(excluded.duration, tracks.duration),
-                mbid     = COALESCE(excluded.mbid, tracks.mbid)
+                duration  = COALESCE(excluded.duration, tracks.duration),
+                mbid      = COALESCE(excluded.mbid, tracks.mbid),
+                cover_url = COALESCE(excluded.cover_url, tracks.cover_url)
             """,
-            (title, album_id, artist_id, duration, mbid),
+            (title, album_id, artist_id, duration, mbid, cover_url),
         )
         track_id = conn.execute(
             'SELECT id FROM tracks WHERE title = ? AND album_id = ? AND artist_id = ?',
@@ -306,14 +310,15 @@ def resolve_track(
         if row:
             conn.execute(
                 'UPDATE tracks SET duration = COALESCE(?, duration), '
-                'mbid = COALESCE(?, mbid) WHERE id = ?',
-                (duration, mbid, row[0]),
+                'mbid = COALESCE(?, mbid), cover_url = COALESCE(?, cover_url) '
+                'WHERE id = ?',
+                (duration, mbid, cover_url, row[0]),
             )
             return row[0]
         cur = conn.execute(
-            'INSERT INTO tracks(title, album_id, artist_id, duration, mbid) '
-            'VALUES (?, NULL, ?, ?, ?)',
-            (title, artist_id, duration, mbid),
+            'INSERT INTO tracks(title, album_id, artist_id, duration, mbid, cover_url) '
+            'VALUES (?, NULL, ?, ?, ?, ?)',
+            (title, artist_id, duration, mbid, cover_url),
         )
         track_id = cur.lastrowid
     assert track_id is not None
@@ -334,11 +339,15 @@ def _fold_placeholder(
         )
     ]
     for placeholder_id in placeholders:
-        # Keep a MusicBrainz id that only the placeholder managed to resolve.
+        # Keep a MusicBrainz id / per-track cover that only the placeholder
+        # managed to resolve.
         conn.execute(
-            'UPDATE tracks SET mbid = COALESCE(mbid, '
-            '(SELECT mbid FROM tracks WHERE id = ?)) WHERE id = ?',
-            (placeholder_id, target_id),
+            'UPDATE tracks SET '
+            'mbid = COALESCE(mbid, (SELECT mbid FROM tracks WHERE id = ?)), '
+            'cover_url = COALESCE(cover_url, '
+            '(SELECT cover_url FROM tracks WHERE id = ?)) '
+            'WHERE id = ?',
+            (placeholder_id, placeholder_id, target_id),
         )
         # The verdict is a state, not a count: keep the target's score and only
         # adopt the placeholder's when the target has none.
@@ -435,12 +444,14 @@ def latest_cover_key(conn: sqlite3.Connection) -> tuple[str | None, str | None, 
 
     row = conn.execute(
         """
-        SELECT al.cover_url, ar.title, al.title
+        SELECT COALESCE(al.cover_url, t.cover_url), ar.title,
+               COALESCE(al.title, t.title)
         FROM history h
         JOIN tracks t ON t.id = h.track_id
         JOIN artists ar ON ar.id = t.artist_id
-        JOIN albums al ON al.id = t.album_id
-        WHERE h.auto_skipped = 0 AND al.cover_url NOT LIKE '/%'
+        LEFT JOIN albums al ON al.id = t.album_id
+        WHERE h.auto_skipped = 0
+          AND COALESCE(al.cover_url, t.cover_url) NOT LIKE '/%'
         ORDER BY h.id DESC
         LIMIT 1
         """,
@@ -453,11 +464,12 @@ def latest_cover_url(conn: sqlite3.Connection) -> str | None:
 
     row = conn.execute(
         """
-        SELECT al.cover_url
+        SELECT COALESCE(al.cover_url, t.cover_url)
         FROM history h
         JOIN tracks t ON t.id = h.track_id
-        JOIN albums al ON al.id = t.album_id
-        WHERE h.auto_skipped = 0 AND al.cover_url NOT LIKE '/%'
+        LEFT JOIN albums al ON al.id = t.album_id
+        WHERE h.auto_skipped = 0
+          AND COALESCE(al.cover_url, t.cover_url) NOT LIKE '/%'
         ORDER BY h.id DESC
         LIMIT 1
         """,
@@ -561,7 +573,8 @@ _T = TypeVar('_T')
 
 _CURRENT_SQL = """
 SELECT a.title AS Artist, al.title AS Album, t.title AS Title,
-       al.id AS AlbumId, al.cover_url AS CoverUrl, t.id AS TrackId,
+       al.id AS AlbumId, COALESCE(al.cover_url, t.cover_url) AS CoverUrl,
+       t.id AS TrackId,
        t.duration AS Duration,
        al.review AS Review, a.biography AS Biography,
        t.mbid AS Mbid, COALESCE(fb.score, 0) AS Feedback

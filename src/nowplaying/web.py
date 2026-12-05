@@ -694,7 +694,7 @@ def _served_cover(track: dict) -> str | None:
     """
     if not (raw := track.get('CoverUrl')):
         return None
-    extra = f"{track.get('Artist') or ''}|{track.get('Album') or ''}"
+    extra = f"{track.get('Artist') or ''}|{track.get('Album') or track.get('Title') or ''}"
     return config.cover_url(raw, extra)
 
 

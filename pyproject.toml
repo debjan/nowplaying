@@ -9,32 +9,32 @@ authors = [
 requires-python = ">=3.11"
 dependencies = [
     "aiofiles>=25.1.0",
-    "aiosqlite>=0.20.0",
+    "aiosqlite>=0.22.1",
     "curl-cffi>=0.17.0",
-    "fastapi>=0.141.1",
-    "httpx2>=2.16.0",
-    "loguru>=0.7.3",
-    "pillow>=12.3.0",
-    "python-dotenv>=1.0.0",
-    "uvicorn>=0.52.1",
+    "fastapi>=0.165.1",
+    "httpx2>=2.18.0",
+    "loguru>=0.8.0",
+    "pillow>=13.0.0",
+    "python-dotenv>=1.2.4",
+    "uvicorn>=0.55.0",
 ]
 
 [project.optional-dependencies]
 dbus = ["dbus-next>=0.2.3; sys_platform != 'win32'"]
 windows = [
-    "winrt-Windows.Media.Control>=3.2.1; sys_platform == 'win32'",
-    "winrt-Windows.Foundation>=3.2.1; sys_platform == 'win32'",
-    "winrt-Windows.Foundation.Collections>=3.2.1; sys_platform == 'win32'",
-    "winrt-Windows.Media>=3.2.1; sys_platform == 'win32'",
-    "winrt-Windows.Storage>=3.2.1; sys_platform == 'win32'",
-    "winrt-Windows.Storage.Streams>=3.2.1; sys_platform == 'win32'",
-    "winrt-runtime>=3.2.1; sys_platform == 'win32'",
+    "winrt-Windows.Media.Control>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Media>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams>=4!10.0.28000.2957; sys_platform == 'win32'",
+    "winrt-runtime>=4.2.1; sys_platform == 'win32'",
 ]
 
 [dependency-groups]
 dev = [
-    "coverage>=7.17.2",
-    "pytest>=8",
+    "coverage>=7.18.0",
+    "pytest>=9.2.0",
 ]
 
 [project.scripts]
@@ -49,10 +49,7 @@ build-backend = "uv_build"
 [tool.ruff.lint]
 ignore = ["S", "DTZ", 'BLE001', "SIM"]
 
-# Platform-specific imports: dbus-next exists only on Linux (dbus extra),
-# winrt only on Windows (windows extra). ty checks all files on every
-# platform, so silence unresolved-import per file (unused-ignore warnings
-# on the native platform are harmless).
+# Platform-specific imports
 [[tool.ty.overrides]]
 include = ["src/nowplaying/sources/dbus_source.py"]
 rules = { unresolved-import = "ignore" }

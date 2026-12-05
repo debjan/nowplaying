@@ -275,8 +275,7 @@ _ALLMUSIC_LIMITER = RateLimiter(_ALLMUSIC_MIN_INTERVAL)
 def _is_qualifier(text: str) -> bool:
     """True when a trailing fragment is a version qualifier, not the title."""
 
-    words = re.findall(r"[a-z']+", text.lower())
-    if not words:
+    if not (words := re.findall(r"[a-z']+", text.lower())):
         return bool(re.search(r'\b(?:19|20)\d{2}\b', text))
     return words[0] in _QUALIFIER_WORDS or bool(
         re.fullmatch(r'(?:19|20)\d{2}', words[0])
@@ -879,8 +878,7 @@ class TrackMonitor:
     ) -> tuple[str | None, str | None]:
         """Recording and artist MBIDs: MusicBrainz first, stored values after."""
 
-        recording = self._recording(artist, title, album)
-        if recording:
+        if recording := self._recording(artist, title, album):
             recording_mbid, artist_mbid = recording[0], recording[1]
             return (
                 recording_mbid or db.mbid_for(self._conn, artist, title),
@@ -999,9 +997,6 @@ class TrackMonitor:
         except Exception:
             logger.exception('[Error] cover lookup failed; persisting track without art')
             cover = release_group_id = None
-
-        if cover and album is None:
-            album = title
 
         if release_group_id and (artist, album_name) not in self._review_attempted:
             self._review_attempted.add((artist, album_name))
